@@ -17,8 +17,84 @@ try {
 }
 const { chromium } = playwright;
 
+// Ejemplo por unidad: Explotec (sin SAP, por defecto) o HEMCO (con SAP). La edición de
+// HEMCO usa SEMILLA=semilla_manual_hemco.sql MANUAL_UNIDAD=HEM y guarda en docs/manual/img-hemco.
+const EJEMPLOS = {
+  EXP: {
+    img: "img",
+    correo: "planeador.explotec@grupodimelco.com",
+    equipo: "TD22008LC · PowerROC T35",
+    marca: "Epiroc",
+    reporta: "Operador turno B",
+    otroSistema: "Sistema de supresión de incendios",
+    sistema: "Perforadora",
+    origen: "Operador",
+    descripcion: "Cambio de membrana del acumulador de entrada de la perforadora COP 1840HE por pérdida de carga",
+    componente: "Acumulador de entrada COP 1840HE",
+    repuestos: [
+      ["3115 2472 00", "1", "", "Membrana del acumulador de entrada"],
+      ["3115 2901 00", "1", "1", "Soporte de membrana"],
+      ["3115 9153 90", "1", "", "Juego de juntas tóricas COP 1840HE"],
+    ],
+    obsItem: 2,
+    hh: [["Mecánico", "2", "3"], ["Electromecánico", "1", "2"]],
+    fotoArchivo: ["acumulador-cop1840.png", "Acumulador de entrada<br>COP 1840HE"],
+    fotoPegada: "Vista general<br>TD22008LC",
+    justificacion: "La perforadora pierde carga en el acumulador de entrada; baja la penetración y, si sigue operando, se dañan las juntas y el pistón.",
+    comentario: ["Se solicitó la membrana y el juego de juntas a bodega", "membrana y el juego"],
+    logosExplotec: 2,
+    otProgramar: "",
+    tarjetaKanban: "Cambio de membrana",
+    porEquipo: "TD22008LC",
+    comentarioEjecutar: "Se cambiaron 3 rodillos inferiores y se probó el desplazamiento",
+    unidad: "Explotec",
+    pmEquipo: "B1-31 · PowerROC T50",
+    pmCod: "B1-31",
+    pmOt: "",
+    sigla: "EXP",
+  },
+  HEM: {
+    img: "img-hemco",
+    correo: "planeador.martha@grupodimelco.com",
+    equipo: "Scooptram #5 · Scooptram ST1030",
+    marca: "EPIROC",
+    reporta: "Operador turno B",
+    otroSistema: "Cámara de retroceso",
+    sistema: "Sistema hidráulico",
+    origen: "Inspección",
+    descripcion: "Reempaque de block de implementos por fugas de aceite",
+    componente: "Block de implementos",
+    // Números de parte del formato 105 de HEMCO (Scooptram ST1030).
+    repuestos: [
+      ["6060003007", "2", "", "Juego de cierres EOD"],
+      ["6060013890", "2", "", "Kit de retenes (dirección)"],
+      ["5541120900", "2", "", "Juego de cierres"],
+      ["6060015161", "4", "1", "Kit de sellos"],
+    ],
+    obsItem: 4,
+    hh: [["Mecánico", "2", "4"]],
+    fotoArchivo: ["block-implementos.png", "Block de implementos<br>Scooptram #5"],
+    fotoPegada: "Vista general<br>Scooptram #5",
+    justificacion: "Fugas de aceite en el block de implementos; si sigue operando se pierde aceite hidráulico y se arriesga el daño de las bombas.",
+    comentario: ["Se solicitaron los kits de sellos a bodega", "kits de sellos"],
+    logosExplotec: 0,
+    otProgramar: "4500431", // OT SAP de ejemplo
+    tarjetaKanban: "Reempaque de block",
+    porEquipo: "Scooptram #5",
+    comentarioEjecutar: "Se cambiaron las mangueras de la viga y se probó el avance",
+    unidad: "HEMCO",
+    pmEquipo: "Simba #2 · Simba S7 D",
+    pmCod: "Simba #2",
+    pmOt: "4500433", // OT SAP de ejemplo
+    sigla: "HEM",
+  },
+};
+const UNIDAD = process.env.MANUAL_UNIDAD ?? "EXP";
+const EJ = EJEMPLOS[UNIDAD];
+if (!EJ) throw new Error(`MANUAL_UNIDAD desconocida: ${UNIDAD}`);
+
 const RAIZ = new URL("..", import.meta.url).pathname;
-const IMG = join(RAIZ, "docs", "manual", "img");
+const IMG = join(RAIZ, "docs", "manual", EJ.img);
 rmSync(IMG, { recursive: true, force: true });
 mkdirSync(IMG, { recursive: true });
 const PUERTO_APP = 5189;
@@ -39,7 +115,7 @@ const rest = await iniciarServidorRest({
   puerto: PUERTO_REST,
 });
 const base = `http://localhost:${PUERTO_APP}/`;
-const CAP = { id: "00000000-0000-0000-0000-00000000000f", email: "planeador.explotec@grupodimelco.com" };
+const CAP = { id: "00000000-0000-0000-0000-00000000000f", email: EJ.correo };
 
 const navegador = await chromium.launch();
 let n = 0;
@@ -143,7 +219,7 @@ try {
   const login = await contexto({ conSesion: false });
   await login.goto(base);
   await login.getByRole("button", { name: "Entrar" }).waitFor();
-  await login.getByLabel("Correo").fill("planeador.explotec@grupodimelco.com");
+  await login.getByLabel("Correo").fill(EJ.correo);
   await login.getByLabel("Contraseña").fill("••••••••••");
   await marcar(login, login.locator("form, .tarjeta-login").first());
   await foto(login, "login");
@@ -168,12 +244,12 @@ try {
   await marcar(p, equipo);
   await foto(p, "nuevo-lista-equipos", { loc: p.locator(".panel-formulario").first() });
   await cerrarLista(equipo);
-  await equipo.selectOption({ label: "TD22008LC · PowerROC T35" });
-  await p.locator(".datos-equipo", { hasText: "Epiroc" }).waitFor();
+  await equipo.selectOption({ label: EJ.equipo });
+  await p.locator(".datos-equipo", { hasText: EJ.marca }).waitFor();
   await marcar(p, p.locator(".datos-equipo"));
   await foto(p, "nuevo-equipo-elegido", { loc: p.locator(".panel-formulario").first() });
 
-  await p.getByLabel("Reportado por").fill("Operador turno B");
+  await p.getByLabel("Reportado por").fill(EJ.reporta);
   await p.getByLabel("Aprobado por").fill("Supervisor de mina");
   await p.getByText("Urgente", { exact: true }).click();
   await p.getByLabel("Prioridad").selectOption("P2");
@@ -186,54 +262,48 @@ try {
   await foto(p, "nuevo-lista-sistemas", { loc: p.locator(".panel-formulario").first() });
   await cerrarLista(sistema);
   await sistema.selectOption({ label: "Otro" });
-  await p.getByLabel("¿Cuál sistema?").fill("Sistema de supresión de incendios");
+  await p.getByLabel("¿Cuál sistema?").fill(EJ.otroSistema);
   await marcar(p, sistema, p.getByLabel("¿Cuál sistema?"));
   await foto(p, "nuevo-sistema-otro", { loc: p.locator(".panel-formulario").first() });
-  await sistema.selectOption({ label: "Perforadora" });
-  await p.getByLabel("Origen").selectOption("Operador");
-  await marcar(p, sistema, p.getByLabel("Origen"));
+  await sistema.selectOption({ label: EJ.sistema });
+  await p.getByLabel("Origen").selectOption(EJ.origen);
+  const avisoSap = p.getByLabel("Aviso SAP (si existe)");
+  await marcar(p, sistema, p.getByLabel("Origen"), ...((await avisoSap.count()) ? [avisoSap] : []));
   await foto(p, "nuevo-sistema-origen", { loc: p.locator(".panel-formulario").first() });
 
   const trabajo = p.locator(".panel-formulario", { has: p.getByRole("heading", { name: "Trabajo" }) });
-  await p.getByLabel("Descripción del trabajo").fill("Cambio de membrana del acumulador de entrada de la perforadora COP 1840HE por pérdida de carga");
-  await p.getByLabel("Componente", { exact: true }).fill("Acumulador de entrada COP 1840HE");
+  await p.getByLabel("Descripción del trabajo").fill(EJ.descripcion);
+  await p.getByLabel("Componente", { exact: true }).fill(EJ.componente);
   await marcar(p, trabajo);
   await foto(p, "nuevo-trabajo", { loc: trabajo });
 
-  const REP = [
-    ["3115 2472 00", "1", "", "Membrana del acumulador de entrada"],
-    ["3115 2901 00", "1", "1", "Soporte de membrana"],
-    ["3115 9153 90", "1", "", "Juego de juntas tóricas COP 1840HE"],
-  ];
-  for (const [i, [parte, cant, stock, desc]] of REP.entries()) {
+  for (const [i, [parte, cant, stock, desc]] of EJ.repuestos.entries()) {
     await p.getByRole("button", { name: "Agregar repuesto" }).click();
     await p.getByLabel(`Número de parte ítem ${i + 1}`).fill(parte);
     await p.getByLabel(`Cantidad ítem ${i + 1}`).fill(cant);
     if (stock) await p.getByLabel(`Stock ítem ${i + 1}`).fill(stock);
     await p.getByLabel(`Descripción ítem ${i + 1}`).fill(desc);
-    await p.getByLabel(`Componente ítem ${i + 1}`).fill("Acumulador de entrada COP 1840HE");
+    await p.getByLabel(`Componente ítem ${i + 1}`).fill(EJ.componente);
   }
-  await p.getByLabel("Observaciones ítem 2").fill("Hay 1 en bodega");
+  await p.getByLabel(`Observaciones ítem ${EJ.obsItem}`).fill("Hay 1 en bodega");
   const repuestos = p.locator(".panel-formulario", { has: p.getByRole("heading", { name: "Repuestos" }) });
   await marcar(p, p.getByRole("button", { name: "Agregar repuesto" }));
   await foto(p, "nuevo-repuestos", { loc: repuestos });
 
-  await p.getByRole("button", { name: "Agregar especialidad" }).click();
-  await p.locator(".fila-hh").nth(0).getByLabel("Especialidad").selectOption({ label: "Mecánico" });
-  await p.locator(".fila-hh").nth(0).getByLabel("Personas").fill("2");
-  await p.locator(".fila-hh").nth(0).getByLabel("Horas").fill("3");
-  await p.getByRole("button", { name: "Agregar especialidad" }).click();
-  await p.locator(".fila-hh").nth(1).getByLabel("Especialidad").selectOption({ label: "Electromecánico" });
-  await p.locator(".fila-hh").nth(1).getByLabel("Personas").fill("1");
-  await p.locator(".fila-hh").nth(1).getByLabel("Horas").fill("2");
+  for (const [i, [esp, personas, horas]] of EJ.hh.entries()) {
+    await p.getByRole("button", { name: "Agregar especialidad" }).click();
+    await p.locator(".fila-hh").nth(i).getByLabel("Especialidad").selectOption({ label: esp });
+    await p.locator(".fila-hh").nth(i).getByLabel("Personas").fill(personas);
+    await p.locator(".fila-hh").nth(i).getByLabel("Horas").fill(horas);
+  }
   const hh = p.locator(".panel-formulario", { has: p.getByRole("heading", { name: "Especialidades y HH" }) });
   await marcar(p, p.locator(".hh-total"), hh.locator("strong"));
   await foto(p, "nuevo-hh", { loc: hh });
 
   await p.getByLabel("Archivos de fotos").setInputFiles([
-    { name: "acumulador-cop1840.png", mimeType: "image/png", buffer: await imagenEjemplo("Acumulador de entrada<br>COP 1840HE", "#7a3b1d") },
+    { name: EJ.fotoArchivo[0], mimeType: "image/png", buffer: await imagenEjemplo(EJ.fotoArchivo[1], "#7a3b1d") },
   ]);
-  const pegada = await imagenEjemplo("Vista general<br>TD22008LC", "#1d4f7a");
+  const pegada = await imagenEjemplo(EJ.fotoPegada, "#1d4f7a");
   await p.evaluate((b64) => {
     const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
     const dt = new DataTransfer();
@@ -245,9 +315,7 @@ try {
   await marcar(p, p.getByRole("button", { name: "Agregar fotos" }), fotos.locator(".solo-escritorio"));
   await foto(p, "nuevo-fotos", { loc: fotos });
 
-  await p.getByPlaceholder("Por qué hay que hacer el trabajo").fill(
-    "La perforadora pierde carga en el acumulador de entrada; baja la penetración y, si sigue operando, se dañan las juntas y el pistón."
-  );
+  await p.getByPlaceholder("Por qué hay que hacer el trabajo").fill(EJ.justificacion);
   await marcar(p, p.getByRole("button", { name: "Registrar backlog" }));
   await foto(p, "nuevo-justificacion-registrar", { loc: p.locator(".pagina-formulario") });
   await p.setViewportSize({ width: 1366, height: 2300 });
@@ -268,9 +336,9 @@ try {
   await p.waitForFunction(() => [...document.querySelectorAll(".rejilla-fotos img")].every((i) => i.complete && i.naturalWidth > 0));
   await foto(p, "ficha-fotos");
   await p.getByRole("tab", { name: /^Bitácora/ }).click();
-  await p.getByLabel("Comentario").fill("Se solicitó la membrana y el juego de juntas a bodega");
+  await p.getByLabel("Comentario").fill(EJ.comentario[0]);
   await p.getByRole("button", { name: "Comentar" }).click();
-  await p.locator(".evento-texto", { hasText: "membrana y el juego" }).waitFor();
+  await p.locator(".evento-texto", { hasText: EJ.comentario[1] }).waitFor();
   await marcar(p, p.locator(".comentar"));
   await foto(p, "ficha-bitacora");
 
@@ -279,7 +347,8 @@ try {
   const [ventana] = await Promise.all([p.context().waitForEvent("page"), p.getByRole("button", { name: "Imprimir formato" }).click()]);
   await ventana.waitForFunction(() => document.title && !document.title.startsWith("Generando"));
   const htmlFormato = await ventana.content();
-  if ((htmlFormato.match(/alt="Explotec"/g) ?? []).length !== 2) throw new Error("El formato de Explotec debe llevar su logo en las dos hojas");
+  if ((htmlFormato.match(/alt="Explotec"/g) ?? []).length !== EJ.logosExplotec)
+    throw new Error(`El formato debía llevar ${EJ.logosExplotec} logos de Explotec`);
   await ventana.setViewportSize({ width: 900, height: 1270 });
   await ventana.waitForTimeout(500);
   await foto(ventana, "formato-impreso");
@@ -305,7 +374,7 @@ try {
   await foto(p, "estados-retroceso");
   await p.getByRole("dialog").getByRole("button", { name: "Cancelar" }).click();
 
-  // Programar y reprogramar (semilla: B1-31 luz de trabajo, Identificado y sin repuestos)
+  // Programar y reprogramar (semilla: luz de trabajo del brazo, Identificado y sin repuestos)
   const manana = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
   const pasado = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
   await p.goto(base + "#/backlog/60000000-0000-0000-0000-000000000002");
@@ -319,7 +388,8 @@ try {
   await acciones.getByRole("button", { name: "Programar", exact: true }).click();
   const dProg = p.getByRole("dialog");
   await dProg.getByLabel("Fecha programada").fill(manana);
-  await marcar(p, dProg.getByLabel("N° OT"));
+  if (EJ.otProgramar) await dProg.getByLabel("OT SAP").fill(EJ.otProgramar);
+  await marcar(p, dProg.getByLabel(EJ.otProgramar ? "OT SAP" : "N° OT"));
   await foto(p, "estados-programar");
   await dProg.getByRole("button", { name: "Programar", exact: true }).click();
   await p.locator(".ficha-folio .etiqueta-estado", { hasText: "Programado" }).waitFor();
@@ -335,7 +405,7 @@ try {
   await p.locator(".tarjeta-kanban").first().waitFor();
   await p.waitForTimeout(500);
   await foto(p, "kanban");
-  const tarjeta = p.locator(".tarjeta-kanban", { hasText: "Cambio de membrana" });
+  const tarjeta = p.locator(".tarjeta-kanban", { hasText: EJ.tarjetaKanban });
   await tarjeta.click();
   await p.waitForTimeout(500);
   await marcar(p, tarjeta);
@@ -344,12 +414,12 @@ try {
   // Por equipo desplegado
   await p.goto(base + "#/flota");
   await p.getByRole("heading", { name: "Por equipo" }).waitFor();
-  const ps011 = p.locator(".tarjeta-equipo, article", { hasText: "TD22008LC" }).first();
+  const ps011 = p.locator(".tarjeta-equipo, article", { hasText: EJ.porEquipo }).first();
   await ps011.click().catch(() => {});
   await p.waitForTimeout(500);
   await foto(p, "por-equipo-desplegado");
 
-  // Ejecutar un backlog programado (semilla: B1-27 rodillos de oruga)
+  // Ejecutar un backlog programado (semilla: backlog ...003, Programado)
   await p.goto(base + "#/backlog/60000000-0000-0000-0000-000000000003");
   await p.locator(".ficha-folio .etiqueta-estado", { hasText: "Programado" }).waitFor();
   await p.getByRole("tab", { name: /^HH/ }).click();
@@ -363,7 +433,7 @@ try {
   await reales.getByText("9", { exact: true }).first().waitFor();
   await p.locator(".ficha-acciones").getByRole("button", { name: "Marcar ejecutado", exact: true }).click();
   const dlg = p.getByRole("dialog");
-  await dlg.getByLabel(/Comentario/).fill("Se cambiaron 3 rodillos inferiores y se probó el desplazamiento");
+  await dlg.getByLabel(/Comentario/).fill(EJ.comentarioEjecutar);
   await foto(p, "ejecutar-dialogo");
   await dlg.getByRole("button", { name: "Marcar ejecutado", exact: true }).click();
   await p.locator(".ficha-folio .etiqueta-estado", { hasText: "Ejecutado" }).waitFor();
@@ -389,7 +459,7 @@ try {
   await p.waitForTimeout(800);
   await foto(p, "indicadores");
   await p.goto(base + "#/capacidad");
-  await p.getByRole("button", { name: "Cambiar Mecánico Explotec" }).click();
+  await p.getByRole("button", { name: `Cambiar Mecánico ${EJ.unidad}` }).click();
   await p.getByLabel("Personas Mecánico").fill("3");
   await p.getByLabel("Horas por turno Mecánico").fill("10");
   await p.getByLabel("Turnos Mecánico").fill("2");
@@ -419,7 +489,7 @@ try {
   await m.waitForTimeout(800);
   await foto(m, "movil-ficha");
 
-  // Preventivos y paquetes (B1-31: tiene el correctivo de la luz de trabajo programado para mañana).
+  // Preventivos y paquetes (el equipo del preventivo tiene el correctivo de la luz de trabajo programado para mañana).
   const ddmm = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
   const lunesDe = (iso) => {
     const d = new Date(iso + "T00:00:00");
@@ -430,14 +500,15 @@ try {
   await p.getByRole("heading", { name: "Preventivos", exact: true }).waitFor();
   await p.getByRole("button", { name: "Programar preventivo" }).click();
   const dPm = p.getByRole("dialog");
-  await dPm.getByLabel("Equipo del preventivo").selectOption({ label: "B1-31 · PowerROC T50" });
+  await dPm.getByLabel("Equipo del preventivo").selectOption({ label: EJ.pmEquipo });
   await dPm.getByLabel("Actividad del preventivo").fill("PM 500 h motor diésel");
   await dPm.getByLabel("Fecha programada del preventivo").fill(manana);
   await dPm.getByLabel("Horómetro programado").fill("4500");
   await dPm.getByLabel("Observaciones del preventivo").fill("Tomar muestra de aceite antes de drenar");
+  if (EJ.pmOt) await dPm.getByLabel("N° de OT del preventivo").fill(EJ.pmOt);
   await foto(p, "preventivo-programar");
   await dPm.getByRole("button", { name: "Programar", exact: true }).click();
-  await aviso(p, "PM-EXP-000001 programado");
+  await aviso(p, `PM-${EJ.sigla}-000001 programado`);
   await p.locator(".aviso").first().waitFor({ state: "detached", timeout: 15000 }).catch(() => {});
   await marcar(p, p.locator(".tabla-preventivos tbody tr").first());
   await foto(p, "preventivos-lista");
@@ -445,9 +516,9 @@ try {
   await p.goto(base + "#/calendario");
   await p.getByRole("heading", { name: "Calendario" }).waitFor();
   if (lunesDe(manana) !== lunesDe(new Date().toISOString().slice(0, 10))) await p.getByRole("button", { name: "Semana siguiente" }).click();
-  const tarjetaPm = p.locator(".grilla-semana").getByLabel("PM-EXP-000001 B1-31");
+  const tarjetaPm = p.locator(".grilla-semana").getByLabel(`PM-${EJ.sigla}-000001 ${EJ.pmCod}`);
   await tarjetaPm.waitFor();
-  const botonPaquete = p.getByRole("button", { name: `Paquete B1-31 ${ddmm(manana)}` });
+  const botonPaquete = p.getByRole("button", { name: `Paquete ${EJ.pmCod} ${ddmm(manana)}` });
   await marcar(p, tarjetaPm, botonPaquete);
   await foto(p, "calendario-preventivo");
   await botonPaquete.click();
@@ -473,8 +544,8 @@ try {
   await p.getByRole("button", { name: "Semana", exact: true }).click();
 
   await p.goto(base + "#/preventivos");
-  await p.getByRole("link", { name: "PM-EXP-000001" }).click();
-  await p.getByRole("heading", { name: "B1-31 · PM 500 h motor diésel" }).waitFor();
+  await p.getByRole("link", { name: `PM-${EJ.sigla}-000001` }).click();
+  await p.getByRole("heading", { name: `${EJ.pmCod} · PM 500 h motor diésel` }).waitFor();
   await p.locator(".ficha-acciones").getByRole("button", { name: "Marcar ejecutado" }).click();
   const dEj = p.getByRole("dialog");
   const material = async (parte, desc, cant, um, item) => {
@@ -497,7 +568,7 @@ try {
   await p.locator(".aviso").first().waitFor({ state: "detached", timeout: 15000 }).catch(() => {});
   await foto(p, "preventivo-ficha", { completa: true });
 
-  console.log(`\nMANUAL OK: ${n} capturas en docs/manual/img`);
+  console.log(`\nMANUAL OK: ${n} capturas en docs/manual/${EJ.img}`);
 } catch (e) {
   console.error("FALLA:", e.message);
   process.exitCode = 1;

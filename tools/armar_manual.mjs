@@ -3,6 +3,7 @@
 import { createRequire } from "node:module";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { edicionHemco } from "./manual_hemco.mjs";
 
 const require = createRequire(import.meta.url);
 let playwright;
@@ -14,7 +15,9 @@ try {
 
 const RAIZ = new URL("..", import.meta.url).pathname;
 const DIR = join(RAIZ, "docs", "manual");
-const IMG = join(DIR, "img");
+// Edición por unidad: Explotec (por defecto) o HEMCO (MANUAL_UNIDAD=HEM, capturas en img-hemco).
+const HEMCO = process.env.MANUAL_UNIDAD === "HEM";
+const IMG = join(DIR, HEMCO ? "img-hemco" : "img");
 const archivos = readdirSync(IMG);
 const img = (clave) => {
   const f = archivos.find((a) => a.slice(3).startsWith(clave));
@@ -33,7 +36,7 @@ const movil = (claves) =>
 const WEB = "https://samuel270302.github.io/Backlog-Dimelco/";
 const DESCARGA = "https://github.com/Samuel270302/Backlog-Dimelco/releases/latest";
 
-const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Manual del capturador</title>
+let html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Manual del capturador</title>
 <style>
   @page { size: A4; margin: 16mm 15mm 16mm 15mm; }
   * { box-sizing: border-box; }
@@ -77,7 +80,7 @@ const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>
   <div class="titulo">Control de Backlog</div>
   <div class="sub">Manual del capturador</div>
   <div class="sub" style="font-size:12pt">Registro y seguimiento de backlogs de mantenimiento</div>
-  <div class="datos">Dimelco · versión de la app 0.6.9 · noviembre de 2026</div>
+  <div class="datos">Dimelco · versión de la app 0.6.9 · ${new Date().toLocaleDateString("es", { month: "long", year: "numeric" })}</div>
 </section>
 
 <h1>Contenido</h1>
@@ -545,11 +548,12 @@ ${movil([["movil-kanban", "Kanban en el celular."], ["movil-ficha", "Ficha en el
 <p style="margin-top:14px">Dudas sobre la app: Samuel Zapata, administrador de Control de Backlog (samuel.e.zapata.t@gmail.com).</p>
 </body></html>`;
 
-writeFileSync(join(DIR, "manual_capturador.html"), html);
+if (HEMCO) html = edicionHemco(html);
+writeFileSync(join(DIR, HEMCO ? "manual_capturador_hemco.html" : "manual_capturador.html"), html);
 const navegador = await playwright.chromium.launch();
 const p = await navegador.newPage();
 await p.setContent(html, { waitUntil: "load" });
-const salida = join(DIR, "Manual_capturador_Backlog_Dimelco.pdf");
+const salida = join(DIR, HEMCO ? "Manual_capturador_HEMCO.pdf" : "Manual_capturador_Backlog_Dimelco.pdf");
 await p.pdf({
   path: salida,
   format: "A4",
@@ -557,7 +561,7 @@ await p.pdf({
   displayHeaderFooter: true,
   headerTemplate: "<span></span>",
   footerTemplate:
-    '<div style="width:100%;font:8px Segoe UI,Arial;color:#777;padding:0 15mm;display:flex;justify-content:space-between"><span>Control de Backlog · Manual del capturador</span><span><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>',
+    `<div style="width:100%;font:8px Segoe UI,Arial;color:#777;padding:0 15mm;display:flex;justify-content:space-between"><span>Control de Backlog · Manual del capturador${HEMCO ? " · HEMCO" : ""}</span><span><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>`,
   margin: { top: "16mm", bottom: "16mm", left: "15mm", right: "15mm" },
 });
 await navegador.close();

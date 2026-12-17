@@ -14,4 +14,6 @@ dist-electron/
 *.tsbuildinfo
 tools/dist/
 docs/manual/img/
+docs/manual/img-hemco/
+docs/manual/manual_capturador_hemco.html
 docs/manual/manual_capturador.html
